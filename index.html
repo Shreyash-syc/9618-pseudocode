@@ -226,10 +226,9 @@ ENDIF</textarea>
             line = line.replace(/LENGTH\s*\((.*?)\)/gi, 'ctx.LENGTH($1)');
             line = line.replace(/MID\s*\(([^,]+),\s*([^,]+),\s*([^)]+)\)/gi, 'ctx.MID($1, $2, $3)');
 
-            // 4. Parse OUTPUT commands
+            // 4. Parse OUTPUT commands cleanly without custom lookbehind issues
             if (line.toUpperCase().startsWith('OUTPUT ')) {
                 let expr = line.substring(7).trim();
-                expr = expr.replace(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/g, ' + ');
                 jsLines.push(`ctx.output(${expr});`);
                 continue;
             }
@@ -258,7 +257,7 @@ ENDIF</textarea>
                 let condition = line.substring(3, line.toUpperCase().lastIndexOf(' THEN')).trim();
                 condition = condition.replace(/(?<![<>!])=(?!=)/g, '==');
                 condition = condition.replace(/<>/g, '!=');
-                jsLines.push(`if (${condition}) {`);
+                jsLines.push('if (' + condition + ') {');
                 continue;
             }
             if (line.toUpperCase() === 'ELSE') {
@@ -282,3 +281,50 @@ ENDIF</textarea>
             }
 
             jsLines.push(line);
+        }
+
+	    return jsLines.join('\n');
+}
+
+// Runner Execution Environment
+function runPseudocode() {
+    const outputDiv = document.getElementById('output');
+    outputDiv.innerHTML = '';
+    
+    const code = document.getElementById('code-input').value;
+    let outputBuffer = [];
+    
+    const ctx = {
+        output: function(...args) {
+            // Safely handles inputs or string variables cleanly
+            let rawOutput = args.map(item => String(item)).join(' ');
+            outputBuffer.push(rawOutput);
+        },
+        LENGTH: function(str) {
+            return String(str).length;
+        },
+        MID: function(str, start, length) {
+            return String(str).substring(start - 1, (start - 1) + parseInt(length));
+        }
+    };
+
+    try {
+        const jsCode = transpile(code);
+        const runner = new Function('ctx', `
+            try { 
+                ${jsCode} 
+            } catch(e) { 
+                throw new Error("Runtime Exception: " + e.message); 
+            }
+        `);
+        
+        runner(ctx);
+        
+        outputDiv.innerText = outputBuffer.length === 0
+            ? "Code ran successfully. No outputs generated."
+            : outputBuffer.join('\n');
+            
+    } catch (err) {
+        outputDiv.innerHTML = `<span class="error">Error identified during parsing:</span>\n${err.message}`;
+    }
+}
