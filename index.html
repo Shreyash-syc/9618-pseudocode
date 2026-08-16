@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CIE 9618 Pseudocode Interpreter</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f6f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        h1 { margin-bottom: 5px; color: #2c3e50; }
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+        .panel {
+            background: white;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        h3 { margin-top: 0; color: #34495e; border-bottom: 2px solid #ecf0f1; padding-bottom: 5px; }
+        textarea {
+            width: 100%;
+            height: 350px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 14px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            padding: 10px;
+            resize: vertical;
+            box-sizing: border-box;
+        }
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #2980b9; }
+        button.secondary { background-color: #95a5a6; }
+        button.secondary:hover { background-color: #7f8c8d; }
+        #output {
+            background-color: #1e1e1e;
+            color: #f1f1f1;
+            font-family: 'Courier New', Courier, monospace;
+            height: 350px;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            box-sizing: border-box;
+        }
+        .error { color: #e74c3c; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>CIE 9618 Pseudocode Runner</h1>
+        <p>Write official Cambridge format pseudocode and run it instantly in your browser.</p>
+    </header>
+
+    <div class="grid">
+        <!-- Input Panel -->
+        <div class="panel">
+            <h3>Input Code</h3>
+            <textarea id="code-input" placeholder="// Write 9618 Pseudocode here...">DECLARE Total : INTEGER
+DECLARE Count : INTEGER
+
+Total <- 0
+
+FOR Count <- 1 TO 5
+    Total <- Total + Count
+    OUTPUT "Loop iteration: ", Count
+NEXT Count
+
+OUTPUT "The final total sum is: ", Total</textarea>
+            <div class="controls">
+                <button onclick="runPseudocode()">Run Code</button>
+                <button class="secondary" onclick="loadSample()">Load Sample</button>
+            </div>
+        </div>
+
+        <!-- Output Panel -->
+        <div class="panel">
+            <h3>Console Output</h3>
+            <div id="output">Press "Run Code" to view output...</div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Sample code to demonstrate features
+    function loadSample() {
+        document.getElementById('code-input').value = `DECLARE InputAge : INTEGER\nDECLARE Status : STRING\n\nInputAge <- 17\n\nIF InputAge >= 18 THEN\n    Status <- "Adult"\nELSE\n    Status <- "Minor"\nENDIF\n\nOUTPUT "Age Check Status: ", Status`;
+    }
+
+    // Transpiler Engine
+    function transpile(pseudocode) {
+        let lines = pseudocode.split('\n');
+        let jsLines = [];
+        let declaredVariables = new Set();
+
+        for (let i = 0; i < lines.length; i++) {
+            let line = lines[i].trim();
+            
+            // Ignore empty lines or comments
+            if (line === '' || line.startsWith('//')) {
+                jsLines.push(line);
+                continue;
+            }
+
+            // 1. Handle DECLARE <var> : <type>
+            if (line.toUpperCase().startsWith('DECLARE')) {
+                let parts = line.substring(7).split(':');
+                if (parts.length === 2) {
+                    let varName = parts[0].trim();
+                    declaredVariables.add(varName);
+                    jsLines.push(`let ${varName}; // 9618 Declared`);
+                }
+                continue;
+            }
+
+            // 2. Handle OUTPUT
+            if (line.toUpperCase().startsWith('OUTPUT')) {
+                let expr = line.substring(6).trim();
+                // Change commas separating outputs to plus signs for basic JS printing
+                jsLines.push(`ctx.output(${expr});`);
+                continue;
+            }
+
+            // 3. Handle FOR loops (FOR X <- Start TO End)
+            if (line.toUpperCase().startsWith('FOR')) {
+                let matches = line.match(/FOR\s+(\w+)\s*(?:<-|=)\s*(.+)\s+TO\s+(.+)/i);
+                if (matches) {
+                    let varName = matches[1];
+                    let startVal = matches[2].trim();
+                    let endVal = matches[3].trim();
+                    jsLines.push(`for (${varName} = ${startVal}; ${varName} <= ${endVal}; ${varName}++) {`);
+                }
+                continue;
+            }
+            if (line.toUpperCase().startsWith('NEXT')) {
+                jsLines.push(`}`);
+                continue;
+            }
+
+            // 4. Handle IF / ELSE / ENDIF
+            if (line.toUpperCase().startsWith('IF ') && line.toUpperCase().endsWith(' THEN')) {
+                let condition = line.substring(3, line.toUpperCase().lastIndexOf(' THEN')).trim();
+                // Replace single = with double == for JavaScript safety
+                condition = condition.replace(/(?<![<>!])=(?!=)/g, '==');
+                jsLines.push(`if (${condition}) {`);
+                continue;
+            }
+            if (line.toUpperCase() === 'ELSE') {
+                jsLines.push(`} else {`);
+                continue;
+            }
+            if (line.toUpperCase() === 'ENDIF') {
+                jsLines.push(`}`);
+                continue;
+            }
+
+            // 5. Handle Assignments (<-)
+            if (line.includes('<-')) {
+                let index = line.indexOf('<-');
+                let varName = line.substring(0, index).trim();
+                let expression = line.substring(index + 2).trim();
+                // Handle equality check inside right-side expressions if needed
+                expression = expression.replace(/(?<![<>!])=(?!=)/g, '==');
+                jsLines.push(`${varName} = ${expression};`);
+                continue;
+            }
+
+            // Unknown syntax falls through as-is (risks JS crashes, but acts as native pass)
+            jsLines.push(line);
+        }
+
+        return jsLines.join('\n');
+    }
+
+    // Execution Core
+    function runPseudocode() {
+        const outputDiv = document.getElementById('output');
+        outputDiv.innerHTML = ''; // Clear previous output
+        
+        const code = document.getElementById('code-input').value;
+        
+        // Define a sandbox context helper for standard functions
+        let outputBuffer = [];
+        const ctx = {
+            output: function(...args) {
+                outputBuffer.push(args.join(''));
+            }
+        };
+
+        try {
+            const jsCode = transpile(code);
+            
+            // Build the execution wrapper function safely
+            const runner = new Function('ctx', `
+                try {
+                    ${jsCode}
+                } catch(e) {
+                    throw new Error("Runtime Error: " + e.message);
+                }
+            `);
+            
+            runner(ctx);
+            
+            if (outputBuffer.length === 0) {
+                outputDiv.innerText = "Code executed successfully with no output values.";
+            } else {
+                outputDiv.innerText = outputBuffer.join('\n');
+            }
+        } catch (err) {
+            outputDiv.innerHTML = `<span class="error">Syntax / Compilation Error:</span>\n${err.message}`;
+        }
+    }
+</script>
+</body>
+</html>
